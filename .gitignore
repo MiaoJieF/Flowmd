@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+
+# Frontend build output
+dist/
+
+# Rust / Tauri build output and generated schemas
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Packaged installers and portable builds
+release/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+.DS_Store
+Thumbs.db
+
+# Editors / IDEs
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+
+# Local environment and secrets (signing keys must stay outside the repo)
+.env
+.env.*
+*.key
+*.pem
+
+# Tauri portable runtime data (if a portable build is run inside the repo)
+FlowmdData/
