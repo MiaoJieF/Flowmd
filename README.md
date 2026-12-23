@@ -152,7 +152,7 @@ Flowmd/
 │  ├─ icons/                  紫色 F 全尺寸应用图标
 │  └─ tauri.conf.json         窗口、打包、文件关联与更新配置
 ├─ tests/                     Node 单元测试（链接解析、导出）
-├─ docs/                      设计文档、MDZip 说明、开发记录与界面截图
+├─ docs/                      设计文档、MDZip 说明与界面截图
 ├─ scripts/package-portable.ps1  便携版打包脚本
 ├─ assets/icon.png            应用图标源图
 ├─ .gitignore
@@ -165,7 +165,6 @@ Flowmd/
 | --- | --- |
 | [docs/DESIGN.md](docs/DESIGN.md) | 总体设计：架构、文档模型、编辑器内核、界面、里程碑与实现记录 |
 | [docs/MDZIP.md](docs/MDZIP.md) | MDZip 规范要点、打开 / 保存流程、错误码、资源解析与安全边界 |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | M0–M5 详细开发与验证记录 |
 
 ## 已知限制
 
