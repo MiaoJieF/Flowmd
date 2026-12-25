@@ -12,7 +12,7 @@ interface TitleBarProps {
 }
 
 /**
- * 自绘无边框标题栏：紫色 F 应用图标 + 文档标题 + 原生风格窗口控制按钮。
+ * 自绘无边框标题栏：石墨黑 F 应用图标 + 文档标题 + 原生风格窗口控制按钮。
  * 拖动与双击最大化由 `data-tauri-drag-region` 处理（窗口在 tauri.conf.json 中关闭 decorations）。
  */
 export function TitleBar({ title, dirty, readOnly, reading, onExitReading }: TitleBarProps) {

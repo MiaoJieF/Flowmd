@@ -24,19 +24,20 @@
   --muted: #6b7280;
   --faint: #9aa3af;
 
-  --accent: #2563eb;
+  --accent: #27272a;
   --accent-strong: color-mix(in srgb, var(--accent) 82%, #000000);
   --accent-soft: color-mix(in srgb, var(--accent) 9%, var(--bg));
   --accent-ring: color-mix(in srgb, var(--accent) 35%, transparent);
   --accent-border: color-mix(in srgb, var(--accent) 24%, var(--bg));
   --link-border: color-mix(in srgb, var(--accent) 30%, transparent);
-  --brand-a: #2563eb;
-  --brand-b: #7c3aed;
+  --brand-a: #3f3f46;
+  --brand-b: #18181b;
 
-  /* Fixed app identity (icon / titlebar / about) — always purple */
-  --app-brand-a: #8b5cf6;
-  --app-brand-b: #6d28d9;
-  --app-brand-shadow: rgba(109, 40, 217, 0.32);
+  /* Fixed app identity (graphite icon / titlebar / about) */
+  --app-brand-a: #3f3f46;
+  --app-brand-b: #18181b;
+  --app-brand-accent: #f59e0b;
+  --app-brand-shadow: rgba(24, 24, 27, 0.28);
 
   --danger: #b91c1c;
   --danger-strong: #991b1b;
@@ -49,7 +50,7 @@
 
   --code-bg: #f3f4f6;
   --code-block-bg: #f6f8fa;
-  --inline-code-text: #be185d;
+  --inline-code-text: #3f3f46;
   --table-stripe: #fafbfc;
   --mark-bg: #fde68a;
   --mark-text: #111827;
@@ -65,15 +66,15 @@
   --toast-icon: #6ee7b7;
   --scrollbar-thumb: #cdd4de;
   --scrollbar-thumb-hover: #a7b1bf;
-  --focus-glow: rgba(37, 99, 235, 0.14);
+  --focus-glow: rgba(24, 24, 27, 0.1);
   --danger-glow: rgba(220, 38, 38, 0.12);
 
   /* CodeMirror */
-  --cm-active-line: rgba(37, 99, 235, 0.055);
-  --cm-selection: rgba(37, 99, 235, 0.18);
-  --cm-lp-hover: rgba(37, 99, 235, 0.035);
+  --cm-active-line: rgba(24, 24, 27, 0.045);
+  --cm-selection: rgba(63, 63, 70, 0.18);
+  --cm-lp-hover: rgba(24, 24, 27, 0.03);
   --cm-code-bg: rgba(15, 23, 42, 0.06);
-  --cm-link: #2563eb;
+  --cm-link: #3f3f46;
   --cm-url: #64748b;
   --cm-quote: #475569;
   --cm-meta: #94a3b8;
@@ -81,7 +82,7 @@
   --cm-string: #059669;
   --cm-number: #d97706;
   --cm-comment: #94a3b8;
-  --cm-fn: #2563eb;
+  --cm-fn: #3f3f46;
   --cm-type: #0891b2;
 
   /* highlight.js */
@@ -105,6 +106,12 @@
 }
 
 /* ---- Accent presets (set via <html data-accent="…">) ---- */
+
+:root[data-accent='graphite'] {
+  --accent: #27272a;
+  --brand-a: #3f3f46;
+  --brand-b: #18181b;
+}
 
 :root[data-accent='violet'] {
   --accent: #7c3aed;
@@ -307,6 +314,19 @@
   --brand-b: #9333ea;
 }
 
+:root[data-theme='dark'][data-accent='graphite'] {
+  --accent: #e4e4e7;
+  --brand-a: #52525b;
+  --brand-b: #27272a;
+  --focus-glow: rgba(228, 228, 231, 0.15);
+  --cm-active-line: rgba(228, 228, 231, 0.06);
+  --cm-selection: rgba(228, 228, 231, 0.22);
+  --cm-lp-hover: rgba(228, 228, 231, 0.035);
+  --cm-link: #d4d4d8;
+  --cm-fn: #d4d4d8;
+  --inline-code-text: #e4e4e7;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -414,6 +434,7 @@ kbd {
 }
 
 .app-logo {
+  position: relative;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -422,6 +443,17 @@ kbd {
   font-weight: 800;
   line-height: 1;
   box-shadow: 0 1px 4px var(--app-brand-shadow);
+}
+
+.app-logo::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 1px;
+  background: var(--app-brand-accent);
 }
 
 .titlebar-logo {
@@ -459,7 +491,7 @@ kbd {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--app-brand-a);
+  background: var(--app-brand-accent);
   flex-shrink: 0;
 }
 
@@ -1591,6 +1623,7 @@ kbd {
 }
 
 .empty-mark {
+  position: relative;
   width: 56px;
   height: 56px;
   border-radius: 16px;
@@ -3045,7 +3078,7 @@ span.md-math.math-ready {
 }
 
 .tp-light .tp-line {
-  background: #2563eb;
+  background: #27272a;
   color: #cfd6e0;
 }
 
@@ -3058,7 +3091,7 @@ span.md-math.math-ready {
 }
 
 .tp-dark .tp-line {
-  background: #5b9bff;
+  background: #e4e4e7;
   color: #3a4352;
 }
 
@@ -3084,7 +3117,7 @@ span.md-math.math-ready {
 }
 
 .tp-system .tp-line {
-  background: #2563eb;
+  background: linear-gradient(90deg, #27272a 0 50%, #e4e4e7 50% 100%);
   color: #8b95a5;
 }
 
@@ -3289,6 +3322,7 @@ span.md-math.math-ready {
 }
 
 .about-logo {
+  position: relative;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -3300,6 +3334,26 @@ span.md-math.math-ready {
   font-size: 17px;
   font-weight: 800;
   box-shadow: 0 2px 8px var(--app-brand-shadow);
+}
+
+.empty-mark::after,
+.about-logo::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 1.5px;
+  background: var(--app-brand-accent);
+}
+
+.empty-mark::after {
+  right: 10px;
+  bottom: 10px;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
 }
 
 .about-meta {

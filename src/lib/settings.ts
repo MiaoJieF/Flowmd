@@ -7,7 +7,7 @@
 
 export type ThemeMode = 'light' | 'dark' | 'sepia' | 'system';
 export type ResolvedTheme = 'light' | 'dark' | 'sepia';
-export type AccentName = 'blue' | 'violet' | 'green' | 'orange' | 'rose';
+export type AccentName = 'graphite' | 'blue' | 'violet' | 'green' | 'orange' | 'rose';
 export type EditorFontKey = 'system' | 'mono' | 'serif' | 'kai' | 'yahei';
 export type PreviewFontKey = 'system' | 'serif' | 'kai' | 'yahei';
 export type ContentWidthKey = 'narrow' | 'medium' | 'wide' | 'full';
@@ -31,7 +31,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'light',
-  accent: 'blue',
+  accent: 'graphite',
   fontSize: 15.5,
   editorFont: 'system',
   previewFont: 'system',
@@ -60,6 +60,7 @@ export const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
 ];
 
 export const ACCENT_OPTIONS: { value: AccentName; label: string; color: string }[] = [
+  { value: 'graphite', label: '石墨黑', color: '#27272a' },
   { value: 'blue', label: '海洋蓝', color: '#2563eb' },
   { value: 'violet', label: '紫罗兰', color: '#7c3aed' },
   { value: 'green', label: '松石绿', color: '#059669' },

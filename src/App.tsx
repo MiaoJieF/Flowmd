@@ -369,6 +369,8 @@ const PREFS_KEY = 'flowmd.prefs.v1';
 type SidebarView = 'outline' | 'files' | 'assets';
 
 interface Prefs {
+  /** Bumped when the default accent changes so old default-blue prefs migrate once. */
+  prefsVersion?: number;
   sidebarOpen: boolean;
   splitRatio: number;
   loadRemoteImages: boolean;
@@ -395,12 +397,14 @@ function loadPrefs(): Prefs {
     const p = JSON.parse(raw) as Partial<Prefs>;
     const ratio = typeof p.splitRatio === 'number' && Number.isFinite(p.splitRatio) ? p.splitRatio : 0.5;
     const view: SidebarView = p.sidebarView === 'files' || p.sidebarView === 'assets' ? p.sidebarView : 'outline';
+    const settings = normalizeSettings(p.settings);
+    if (p.prefsVersion !== 2 && settings.accent === 'blue') settings.accent = 'graphite';
     return {
       sidebarOpen: p.sidebarOpen !== false,
       splitRatio: Math.min(0.75, Math.max(0.25, ratio)),
       loadRemoteImages: p.loadRemoteImages === true,
       sidebarView: view,
-      settings: normalizeSettings(p.settings),
+      settings,
       workspaceFolder: typeof p.workspaceFolder === 'string' ? normPath(p.workspaceFolder) : '',
       welcomeDismissed: p.welcomeDismissed === true,
     };
@@ -586,6 +590,7 @@ export default function App() {
       localStorage.setItem(
         PREFS_KEY,
         JSON.stringify({
+          prefsVersion: 2,
           sidebarOpen,
           splitRatio,
           loadRemoteImages,
