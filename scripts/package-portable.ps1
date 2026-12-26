@@ -2,7 +2,7 @@
 # Portable mode is activated by the `Flowmd.portable` marker file next to Flowmd.exe:
 # recovery drafts and the WebView2 profile (settings / localStorage) then live in FlowmdData/.
 param(
-  [string]$Version = "0.1.0"
+  [string]$Version = "0.1.1"
 )
 
 $ErrorActionPreference = "Stop"

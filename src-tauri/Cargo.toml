@@ -1,6 +1,6 @@
 [package]
 name = "flowmd"
-version = "0.1.0"
+version = "0.1.1"
 description = "Flowmd — Markdown editor with live preview, split view and MDZip (.mdz) support"
 authors = ["Flowmd"]
 edition = "2021"
