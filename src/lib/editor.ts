@@ -1,4 +1,4 @@
-import { Compartment, EditorState, StateField, type Extension, type Range, type Text } from '@codemirror/state';
+import { Compartment, EditorState, Prec, StateField, type Extension, type Range, type Text } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -22,6 +22,7 @@ import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/sea
 import { tags as t } from '@lezer/highlight';
 import { attachImageFallbacks, buildTocHtml, collectHeadings, parseBlocks, renderTokens, type RenderContext } from './markdown';
 import { hydrateRichContent } from './rich';
+import { hardBreakEdit, paragraphBreakEdit, type TyporaEdit } from './typoraEnter';
 
 export interface EditorCallbacks {
   onChange(text: string): void;
@@ -330,8 +331,39 @@ function readOnlyExt(readOnly: boolean): Extension[] {
   return [EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)];
 }
 
+function applyTyporaEdit(view: EditorView, edit: TyporaEdit | null): boolean {
+  if (!edit || view.state.readOnly) return false;
+  view.dispatch({
+    changes: { from: edit.from, to: edit.to, insert: edit.insert },
+    selection: { anchor: edit.cursor },
+    scrollIntoView: true,
+    userEvent: 'input',
+  });
+  return true;
+}
+
+function typoraEnter(view: EditorView): boolean {
+  const selection = view.state.selection;
+  if (selection.ranges.length !== 1 || !selection.main.empty) return false;
+  return applyTyporaEdit(view, paragraphBreakEdit(view.state, selection.main.head));
+}
+
+function typoraShiftEnter(view: EditorView): boolean {
+  const selection = view.state.selection;
+  if (selection.ranges.length !== 1 || !selection.main.empty) return false;
+  return applyTyporaEdit(view, hardBreakEdit(view.state, selection.main.head));
+}
+
 function liveExt(): Extension[] {
-  return [livePreviewField(() => activeCallbacks!.getRenderContext())];
+  return [
+    livePreviewField(() => activeCallbacks!.getRenderContext()),
+    Prec.highest(
+      keymap.of([
+        { key: 'Enter', run: typoraEnter },
+        { key: 'Shift-Enter', run: typoraShiftEnter },
+      ]),
+    ),
+  ];
 }
 
 function chromeExt(lineNumbersOn: boolean): Extension[] {
