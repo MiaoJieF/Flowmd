@@ -747,7 +747,7 @@ pub fn mdz_read_text(archive_id: String, entry: String, state: tauri::State<'_, 
         .ok_or_else(|| AppError::new("ERR_NOT_FOUND", format!("归档中没有该条目：{entry}")))?;
     let bytes = session.archive.read_bytes(stored)?;
     let (text, _, _) = crate::fs_ops::decode_text(&bytes);
-    Ok(text)
+    Ok(crate::fs_ops::normalize_newlines(&text))
 }
 
 /// Read an archive entry (image / resource) as base64 for self-contained HTML export.
