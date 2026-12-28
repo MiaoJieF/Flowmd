@@ -31,6 +31,7 @@ export function EditorPane({ text, live, lineNumbers, focusMode, typewriterMode,
       onScroll: () => cbRef.current.onScroll(),
       onOpenLink: (a) => cbRef.current.onOpenLink(a),
       getRenderContext: () => cbRef.current.getRenderContext(),
+      onPasteImages: (files) => cbRef.current.onPasteImages(files),
     }),
     [],
   );

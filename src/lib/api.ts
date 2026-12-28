@@ -108,6 +108,37 @@ export interface PandocExportResult {
   pandocVersion: string | null;
 }
 
+export interface PendingAssetInfo {
+  pendingId: string;
+  dir: string;
+  fileName: string;
+  path: string;
+}
+
+export interface AssetRename {
+  from: string;
+  to: string;
+}
+
+export interface PendingCommitResult {
+  assetsDirName: string;
+  assetsDir: string;
+  renames: AssetRename[];
+}
+
+export interface LocalAssetResult {
+  assetsDirName: string;
+  fileName: string;
+  path: string;
+}
+
+export interface AssetCleanupInfo {
+  assetsPath: string | null;
+  assetsExists: boolean;
+  fileCount: number;
+  referencedBy: string[];
+}
+
 export const fsReadText = (path: string) => invoke<ReadTextResult>('fs_read_text', { path });
 export const fsWriteText = (path: string, text: string, eol: 'lf' | 'crlf', encoding: string) =>
   invoke<void>('fs_write_text', { path, text, eol, encoding });
@@ -169,6 +200,9 @@ export const mdzSetEntryPoint = (archiveId: string, entry: string) =>
 /** Copy host files (images, styles, data…) into an open archive under the given entry paths. */
 export const mdzAddFiles = (archiveId: string, files: { sourcePath: string; entry: string }[]) =>
   invoke<MdzWorkspace>('mdz_add_files', { archiveId, files });
+/** Add a clipboard image (base64) directly into an open archive under an entry path. */
+export const mdzAddBinary = (archiveId: string, entry: string, base64: string) =>
+  invoke<MdzWorkspace>('mdz_add_binary', { archiveId, entry, base64 });
 /** Create a new project-mode `.mdz` archive at `destPath` and open it. */
 export const mdzNewProject = (destPath: string, title?: string | null) =>
   invoke<MdzWorkspace>('mdz_new_project', { destPath, title: title ?? null });
@@ -183,6 +217,26 @@ export const draftWrite = (key: string, payload: string) => invoke<void>('draft_
 export const draftList = () => invoke<DraftRecord[]>('draft_list');
 export const draftRemove = (key: string) => invoke<void>('draft_remove', { key });
 export const draftClear = () => invoke<void>('draft_clear');
+
+/** Save a clipboard image into Flowmd's temporary pending-assets area (for unsaved tabs). */
+export const pendingAssetWrite = (pendingId: string, ext: string, base64: string) =>
+  invoke<PendingAssetInfo>('pending_asset_write', { pendingId, ext, base64 });
+/** Absolute directory that backs a pending-assets id (used after crash recovery). */
+export const pendingAssetDir = (pendingId: string) => invoke<string>('pending_asset_dir', { pendingId });
+/** Move referenced pending images into `<doc>.assets/` on first save, returning rename mappings. */
+export const pendingAssetCommit = (pendingId: string, mdPath: string, referenced: string[]) =>
+  invoke<PendingCommitResult>('pending_asset_commit', { pendingId, mdPath, referenced });
+export const pendingAssetDiscard = (pendingId: string) => invoke<void>('pending_asset_discard', { pendingId });
+/** Delete every pending-assets folder not listed in `activeIds` (crash-recovery boot GC). */
+export const pendingAssetGc = (activeIds: string[]) => invoke<string[]>('pending_asset_gc', { activeIds });
+/** Save a clipboard image straight into an already-saved document's `<doc>.assets/` folder. */
+export const localAssetWrite = (mdPath: string, ext: string, base64: string) =>
+  invoke<LocalAssetResult>('local_asset_write', { mdPath, ext, base64 });
+/** Inspect whether deleting a `.md` should also offer to remove its unreferenced `<doc>.assets/`. */
+export const fsCheckAssetCleanup = (mdPath: string, workspaceRoot?: string | null) =>
+  invoke<AssetCleanupInfo>('fs_check_asset_cleanup', { mdPath, workspaceRoot: workspaceRoot ?? null });
+/** Move a Markdown document or its `.assets` folder to the OS recycle bin. */
+export const fsTrashPath = (path: string) => invoke<void>('fs_trash_path', { path });
 
 export const startupFile = () => invoke<string | null>('startup_file');
 export const startupFiles = () => invoke<string[]>('startup_files');

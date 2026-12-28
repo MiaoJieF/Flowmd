@@ -992,6 +992,32 @@ pub fn mdz_add_files(archive_id: String, files: Vec<AddFileSpec>, state: tauri::
     commit_mutation(session, &archive_id, reopened)
 }
 
+/// Add one clipboard image (base64) to an open archive as a new resource entry.
+#[tauri::command]
+pub fn mdz_add_binary(
+    archive_id: String,
+    entry: String,
+    base64: String,
+    state: tauri::State<'_, MdzState>,
+) -> AppResult<Workspace> {
+    let mut sessions = state
+        .sessions
+        .lock()
+        .map_err(|_| AppError::new("ERR_INTERNAL", "归档会话锁不可用"))?;
+    let session = sessions
+        .get_mut(&archive_id)
+        .ok_or_else(|| AppError::new("ERR_SESSION", "归档会话不存在，请重新打开文件"))?;
+    if session.read_only {
+        return Err(AppError::new(
+            "ERR_READONLY",
+            "这是通过外链以只读方式打开的归档，不能粘贴或添加图片",
+        ));
+    }
+    let bytes = crate::asset_ops::decode_base64(&base64)?;
+    let reopened = add_binary_files(&session.archive, &[(entry, bytes)])?;
+    commit_mutation(session, &archive_id, reopened)
+}
+
 /// Create a brand-new project-mode `.mdz` archive at `dest_path` and open a session for it.
 #[tauri::command]
 pub fn mdz_new_project(dest_path: String, title: Option<String>, state: tauri::State<'_, MdzState>) -> AppResult<Workspace> {

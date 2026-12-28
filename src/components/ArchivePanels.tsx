@@ -251,6 +251,7 @@ interface FolderTreePanelProps {
   collapsed: ReadonlySet<string>;
   onToggleDir: (key: string) => void;
   onOpenFile: (entry: WorkspaceEntry) => void;
+  onDeleteFile: (entry: WorkspaceEntry) => void;
   onRefresh: () => void;
   onOpenFolder: () => void;
   onCloseFolder: () => void;
@@ -262,6 +263,7 @@ export function FolderTreePanel({
   collapsed,
   onToggleDir,
   onOpenFile,
+  onDeleteFile,
   onRefresh,
   onOpenFolder,
   onCloseFolder,
@@ -311,6 +313,19 @@ export function FolderTreePanel({
             {file.kind === 'mdz' ? <span className="tree-badge">mdz</span> : <Icon name="file" size={13} />}
             <span className="tree-label">{file.name}</span>
           </button>
+          {file.kind === 'markdown' && (
+            <span className="tree-actions single">
+              <button
+                type="button"
+                className="tree-act danger"
+                title="删除（移入回收站）…"
+                aria-label={`删除 ${file.name}`}
+                onClick={() => onDeleteFile(file)}
+              >
+                <Icon name="trash" size={12} />
+              </button>
+            </span>
+          )}
         </div>,
       );
     }

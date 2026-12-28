@@ -7,7 +7,7 @@
 ![React](https://img.shields.io/badge/React-19-61DAFB)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6)
 ![Rust](https://img.shields.io/badge/Rust-1.92-000000)
-![Version](https://img.shields.io/badge/version-0.1.1-7C3AED)
+![Version](https://img.shields.io/badge/version-0.1.2-7C3AED)
 
 ![Flowmd 实时预览界面](docs/screenshots/live-preview-light.png)
 
@@ -58,6 +58,7 @@
 
 - 打开 / 保存 `.md`、`.markdown`，兼容 UTF-8、UTF-8 BOM 与 GB18030，保留 LF / CRLF 换行。
 - **MDZip（`.mdz`）**：标准 ZIP 容器 + `manifest.json` 清单；支持打开、编辑、保存、另存为、打包为 `.mdz`，以及归档内新建 / 删除 / 重命名 / 移动文档、设置入口文档、添加图片或文件、导出资源。
+- **图片粘贴与资源文件夹**：在未保存文档、已保存 `.md` 与可编辑 `.mdz` 中均可直接粘贴剪贴板图片；本地文档首次保存时自动迁移到同名 `<文档名>.assets/` 并改写引用。删除本地 `.md` 时，仅在同名 `.assets/` 未被其它 Markdown 引用时询问是否一并移入回收站，默认只删除文档。
 - **文件夹工作区**：侧栏文件树递归展示 `.md` / `.markdown` / `.mdz`，支持折叠、刷新、切换目录，并监听外部增删改。
 - **`.mdz` 外链**：归档内指向外部工作区、宿主文件或其他归档的链接会经过信任边界校验，跨目录 / 跨归档内容以只读标签打开。
 - **单实例与文件关联**：重复启动聚焦已有窗口并转发文件参数；支持 `.md` / `.mdz` 关联打开，可一次传入多个文件。
@@ -75,9 +76,9 @@
 
 在 GitHub 的 **Releases** 页面下载：
 
-- `Flowmd_0.1.1_x64-setup.exe`：NSIS 安装包，按当前用户安装到 `%LOCALAPPDATA%\Flowmd`，提供卸载器与 `.md` / `.mdz` 文件关联。
-- `Flowmd_0.1.1_x64_portable.zip`：便携版，解压后运行 `Flowmd.exe` 即可；数据（恢复草稿与 WebView2 用户数据）保存在解压目录的 `FlowmdData/`。
-- `latest.json` 与 `Flowmd_0.1.1_x64-setup.exe.sig`：自动更新清单与签名文件，需与安装包、便携版一起上传到 GitHub Release（更新源为 `releases/latest/download/latest.json`）。
+- `Flowmd_0.1.2_x64-setup.exe`：NSIS 安装包，按当前用户安装到 `%LOCALAPPDATA%\Flowmd`，提供卸载器与 `.md` / `.mdz` 文件关联。
+- `Flowmd_0.1.2_x64_portable.zip`：便携版，解压后运行 `Flowmd.exe` 即可；数据（恢复草稿与 WebView2 用户数据）保存在解压目录的 `FlowmdData/`。
+- `latest.json` 与 `Flowmd_0.1.2_x64-setup.exe.sig`：自动更新清单与签名文件，需与安装包、便携版一起上传到 GitHub Release（更新源为 `releases/latest/download/latest.json`）。
 
 > 当前安装包未使用 Windows 代码签名证书签名，首次运行可能出现 SmartScreen 提示；Win11 首次关联文件时可能需要在系统弹窗中确认「选取应用」。
 
@@ -94,7 +95,7 @@ pnpm tauri dev
 
 ```powershell
 pnpm tauri build
-.\scripts\package-portable.ps1 -Version "0.1.1"
+.\scripts\package-portable.ps1 -Version "0.1.2"
 ```
 
 前端类型检查与构建：
@@ -170,7 +171,7 @@ Flowmd/
 
 ## 已知限制
 
-- 当前版本为 `0.1.1`，仅提供 Windows（x64）构建。
+- 当前版本为 `0.1.2`，仅提供 Windows（x64）构建。
 - 安装包未做 Windows 代码签名，SmartScreen 可能提示未知发布者。
 - 自动更新默认未配置更新源（`endpoints: []`）；便携版不支持自更新，需要手动替换 zip。
 - Pandoc 不随应用捆绑，Word / LaTeX 导出需要本机已安装 Pandoc。

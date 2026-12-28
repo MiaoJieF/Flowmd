@@ -23,12 +23,16 @@ import {
   draftRemove,
   draftWrite,
   errorInfo,
+  fsCheckAssetCleanup,
   fsListWorkspace,
   fsOpenWithSystem,
   fsReadText,
   fsStat,
+  fsTrashPath,
   fsWatchSet,
   fsWriteText,
+  localAssetWrite,
+  mdzAddBinary,
   mdzAddFiles,
   mdzClose,
   mdzCreateDoc,
@@ -47,8 +51,14 @@ import {
   openExternalUrl,
   pandocExport,
   pandocStatus,
+  pendingAssetCommit,
+  pendingAssetDir,
+  pendingAssetDiscard,
+  pendingAssetGc,
+  pendingAssetWrite,
   startupFiles,
   takePendingOpenFiles,
+  type AssetCleanupInfo,
   type DraftRecord,
   type FileStamp,
   type FsChangedPayload,
@@ -68,6 +78,17 @@ import {
 } from './lib/editor';
 import { buildExportHtml, buildPrintFragment, type ExportSource } from './lib/export';
 import { suggestHtmlFileName } from './lib/exportPath';
+import {
+  imageExtFromMime,
+  imageMarkdown,
+  markdownAssetRef,
+  mdzPasteTarget,
+  newPendingId,
+  pendingAssetRef,
+  referencedPendingFiles,
+  rewritePendingRefs,
+  uniqueMdzPasteEntry,
+} from './lib/imagePaste';
 import { renderMarkdown, type AssetResolution, type Heading } from './lib/markdown';
 import { isMarkdownEntry } from './lib/mdzLinks';
 import { baseName, dirName, normPath, stripExt } from './lib/paths';
@@ -116,6 +137,10 @@ interface Tab {
   externalChange?: ExternalChange;
   /** Read-only document opened via a `.mdz` external / into-archive link (M4.3). */
   readOnly?: boolean;
+  /** Local unsaved tab: id of its temporary pasted-image folder under pending-assets/. */
+  pendingId?: string;
+  /** Local tab: absolute pending-assets directory used to resolve placeholder image refs. */
+  pendingDir?: string;
 }
 
 interface ExternalChange {
@@ -142,6 +167,8 @@ interface DraftPayload {
   encoding: string;
   viewMode: ViewMode;
   cursor?: TabCursor;
+  /** Unsaved local tab: pending-assets id so pasted images survive crash recovery. */
+  pendingId?: string;
   updatedAt: number;
 }
 
@@ -353,6 +380,8 @@ function parseDraftPayload(payload: string): DraftPayload | null {
       viewMode:
         d.viewMode === 'source' || d.viewMode === 'split' || d.viewMode === 'read' ? d.viewMode : 'live',
       cursor,
+      pendingId:
+        typeof d.pendingId === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(d.pendingId) ? d.pendingId : undefined,
       updatedAt: typeof d.updatedAt === 'number' && Number.isFinite(d.updatedAt) ? d.updatedAt : Date.now(),
     };
   } catch {
@@ -476,7 +505,21 @@ function renderContextKey(tab: Tab, loadRemoteImages: boolean): string {
   const archive = ws
     ? `${ws.archiveId}:${ws.hostPath}:${ws.archiveVersion}:${ws.entries.length}:${ws.recoveryNote ?? ''}`
     : '';
-  return `${tab.kind}|${tab.path}|${tab.entry}|${loadRemoteImages ? 1 : 0}|${archive}`;
+  return `${tab.kind}|${tab.path}|${tab.entry}|${loadRemoteImages ? 1 : 0}|${archive}|${tab.pendingId ?? ''}:${tab.pendingDir ?? ''}`;
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('读取剪贴板图片失败'));
+    reader.onload = () => {
+      const s = typeof reader.result === 'string' ? reader.result : '';
+      const comma = s.indexOf(',');
+      if (comma < 0) reject(new Error('读取剪贴板图片失败'));
+      else resolve(s.slice(comma + 1));
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -581,6 +624,11 @@ export default function App() {
   const workspaceFolderRef = useRef(workspaceFolder);
   workspaceFolderRef.current = workspaceFolder;
   const externalCheckingRef = useRef<Set<string>>(new Set());
+  /** Per-tab pending-assets ids created while the tab is still untitled. */
+  const pendingIdsRef = useRef<Map<string, string>>(new Map());
+  const pasteSeqRef = useRef(0);
+  /** Serialize clipboard-image pastes so concurrent writes never race archive/tab state. */
+  const pasteQueueRef = useRef<Promise<unknown>>(Promise.resolve());
 
   const active = useMemo(() => tabs.find((t) => t.id === activeId) ?? null, [tabs, activeId]);
   const mode: ViewMode = active?.viewMode ?? 'live';
@@ -1254,7 +1302,16 @@ export default function App() {
   const restoreRecoveredDrafts = useCallback(
     async (drafts: RecoveredDraft[]) => {
       let restored = 0;
-      const fallbackUntitled = (key: string, d: DraftPayload) => {
+      const resolvePending = async (d: DraftPayload) => {
+        if (!d.pendingId) return {};
+        try {
+          return { pendingId: d.pendingId, pendingDir: await pendingAssetDir(d.pendingId) };
+        } catch {
+          return {};
+        }
+      };
+      const fallbackUntitled = async (key: string, d: DraftPayload) => {
+        const pending = await resolvePending(d);
         addTab({
           kind: 'local',
           title: d.title || '未命名.md',
@@ -1268,6 +1325,7 @@ export default function App() {
           encoding: d.encoding,
           viewMode: d.viewMode,
           draftKey: key,
+          ...pending,
         });
         restored++;
       };
@@ -1276,6 +1334,7 @@ export default function App() {
       for (const { key, data: d, diskText } of drafts) {
         if (d.kind !== 'local') continue;
         if (d.path) {
+          const pending = await resolvePending(d);
           const path = normPath(d.path);
           const baseline = diskText ?? '';
           const open = tabsRef.current.find((t) => t.kind === 'local' && t.path === path);
@@ -1290,6 +1349,7 @@ export default function App() {
                       dirty: d.text !== baseline,
                       cursor: d.cursor ?? t.cursor,
                       viewMode: d.viewMode,
+                      ...pending,
                     }
                   : t,
               ),
@@ -1311,11 +1371,12 @@ export default function App() {
             encoding: d.encoding,
             viewMode: d.viewMode,
             draftKey: key,
+            ...pending,
           });
           restored++;
           continue;
         }
-        fallbackUntitled(key, d);
+        await fallbackUntitled(key, d);
       }
 
       // MDZip documents: group by archive path so each archive is opened only once.
@@ -1337,7 +1398,7 @@ export default function App() {
           opened = null;
         }
         if (!opened) {
-          for (const { key, data } of group) fallbackUntitled(key, data);
+          for (const item of group) await fallbackUntitled(item.key, item.data);
           continue;
         }
         const ws = opened;
@@ -1440,7 +1501,15 @@ export default function App() {
             drafts.push({ key: rec.key, data });
           }
         }
-        if (cancelled || !drafts.length) return;
+        const activePendingIds = drafts
+          .map(({ data }) => data.pendingId)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0);
+        if (cancelled) return;
+        if (!drafts.length) {
+          // No recoverable drafts: pasted images left by an earlier crash are safe to drop.
+          void pendingAssetGc([]).catch(() => undefined);
+          return;
+        }
 
         const lines = drafts.slice(0, 4).map(({ data }) => {
           const where = data.kind === 'mdz' ? `${baseName(data.path)} → ${data.entry}` : data.path || '未命名文档';
@@ -1458,9 +1527,14 @@ export default function App() {
         if (cancelled) return;
         if (choice === 'restore') {
           await restoreRecoveredDrafts(drafts);
+          void pendingAssetGc(activePendingIds).catch(() => undefined);
         } else if (choice === 'discard') {
           for (const { key } of drafts) clearDraftFor(key);
+          void pendingAssetGc([]).catch(() => undefined);
           showToast(`已丢弃 ${drafts.length} 个恢复草稿`);
+        } else {
+          // Prompt dismissed: keep recoverable drafts + their pending images, drop only orphans.
+          void pendingAssetGc(activePendingIds).catch(() => undefined);
         }
       } catch {
         /* never let a recovery failure block startup */
@@ -1480,7 +1554,7 @@ export default function App() {
   const saveTab = useCallback(
     async (tabIn: Tab, saveAs = false): Promise<{ ok: boolean; path: string }> => {
       const tab = tabsRef.current.find((t) => t.id === tabIn.id) ?? tabIn;
-      const text = currentTextOf(tab);
+      let text = currentTextOf(tab);
       if (tab.readOnly) {
         showToast(
           tab.kind === 'mdz'
@@ -1606,7 +1680,22 @@ export default function App() {
           showToast('若要生成 .mdz 归档，请使用工具栏的「打包为 .mdz」');
           return { ok: false, path: '' };
         }
+        // First save of a document that already contains pasted images: move the
+        // temporary files into `<doc>.assets/` and rewrite placeholder references.
+        // Pending files are only discarded after the Markdown write succeeds, so a
+        // failed save never loses the images.
+        let migratedPendingId: string | undefined;
+        if (tab.pendingId) {
+          const refs = referencedPendingFiles(text, tab.pendingId);
+          const commit = await pendingAssetCommit(tab.pendingId, targetPath, refs);
+          text = rewritePendingRefs(text, tab.pendingId, commit.assetsDirName, commit.renames);
+          migratedPendingId = tab.pendingId;
+        }
         await fsWriteText(targetPath, text, tab.eol, tab.encoding);
+        if (migratedPendingId) {
+          void pendingAssetDiscard(migratedPendingId).catch(() => undefined);
+          pendingIdsRef.current.delete(tab.id);
+        }
         if (tab.id === 't1') dismissWelcome();
         const p = normPath(targetPath);
         const newKey = draftKeyForFile(p);
@@ -1623,11 +1712,14 @@ export default function App() {
                   path: p,
                   title: baseName(p),
                   draftKey: newKey,
+                  text,
                   savedText: text,
                   dirty: t.text !== text,
                   savedVia: 'manual',
                   diskStamp: savedStamp,
                   externalChange: undefined,
+                  pendingId: undefined,
+                  pendingDir: undefined,
                 }
               : t,
           ),
@@ -1724,6 +1816,7 @@ export default function App() {
       path: tab.path,
       entry: tab.entry,
       workspace: tab.workspace,
+      pendingDir: tab.pendingDir,
       text: currentTextOf(tab),
     }),
     [currentTextOf],
@@ -1966,6 +2059,7 @@ export default function App() {
         encoding: tab.encoding,
         viewMode: tab.viewMode,
         cursor: tab.cursor,
+        pendingId: tab.pendingId,
         updatedAt: Date.now(),
       };
       try {
@@ -1988,7 +2082,7 @@ export default function App() {
   const autoSaveTab = useCallback(
     async (tabId: string) => {
       const tab = tabsRef.current.find((t) => t.id === tabId);
-      if (!tab || !tab.dirty || tab.kind !== 'local' || !tab.path || tab.readOnly || tab.externalChange) return;
+      if (!tab || !tab.dirty || tab.kind !== 'local' || !tab.path || tab.readOnly || tab.externalChange || tab.pendingId) return;
       if (autoSavingRef.current.has(tabId)) return;
       const text = currentTextOf(tab);
       // Do not hammer a path that already failed for the exact same content.
@@ -2219,6 +2313,8 @@ export default function App() {
       cancelPendingTimers(id);
       lastAutoFailRef.current.delete(id);
       clearDraftFor(tab.draftKey);
+      pendingIdsRef.current.delete(id);
+      if (tab.pendingId) void pendingAssetDiscard(tab.pendingId).catch(() => undefined);
       if (activeIdRef.current === id) {
         const fallback = remaining[Math.min(idx, remaining.length - 1)] ?? null;
         setActiveId(fallback ? fallback.id : null);
@@ -2469,6 +2565,94 @@ export default function App() {
       askError('新建归档失败', e);
     }
   }, [askError, openMdzDoc, showToast]);
+
+  /** Delete a local Markdown document from the folder tree, asking about its unreferenced `.assets` folder. */
+  const handleDeleteWorkspaceFile = useCallback(
+    async (entry: WorkspaceEntry) => {
+      if (entry.kind !== 'markdown') return;
+      const root = folderWsRef.current?.path ?? null;
+      let info: AssetCleanupInfo;
+      try {
+        info = await fsCheckAssetCleanup(entry.path, root);
+      } catch (e) {
+        askError('无法检查关联图片', e);
+        return;
+      }
+      const assetName = info.assetsPath ? baseName(info.assetsPath) : '';
+      let deleteAssets = false;
+
+      if (info.assetsExists && info.referencedBy.length === 0) {
+        const choice = await askChoice(
+          '删除 Markdown 文档？',
+          `即将把「${entry.name}」移入回收站。\n\n检测到关联图片文件夹「${assetName}」（${info.fileCount} 个文件）。是否一并移入回收站？\n默认仅删除文档，保留图片文件夹。`,
+          [
+            { label: '仅删除文档', value: 'doc', primary: true },
+            { label: '同时删除图片文件夹', value: 'both', danger: true },
+          ],
+        );
+        if (!choice) return;
+        deleteAssets = choice === 'both';
+      } else {
+        let message = `即将把「${entry.name}」移入回收站。`;
+        if (info.assetsExists && info.referencedBy.length > 0) {
+          const others = info.referencedBy.slice(0, 3).map(baseName).join('、');
+          const more = info.referencedBy.length > 3 ? ` 等 ${info.referencedBy.length} 篇` : '';
+          message += `\n\n关联图片文件夹「${assetName}」仍被其它文档引用（${others}${more}），因此不会删除。`;
+        }
+        const ok = await askConfirm('删除 Markdown 文档？', message, '移入回收站');
+        if (!ok) return;
+      }
+
+      try {
+        await fsTrashPath(entry.path);
+      } catch (e) {
+        askError('删除失败', e);
+        return;
+      }
+      if (deleteAssets && info.assetsPath) {
+        try {
+          await fsTrashPath(info.assetsPath);
+        } catch (e) {
+          askError(`「${entry.name}」已删除，但图片文件夹未能移入回收站`, e);
+          if (folderWsRef.current?.path) {
+            void loadFolderWorkspace(folderWsRef.current.path, { silent: true }).catch(() => undefined);
+          }
+          return;
+        }
+      }
+
+      // Close any open tab for the deleted Markdown file (its content is now in the recycle bin).
+      const target = normPath(entry.path).toLowerCase();
+      const doomed = tabsRef.current.filter((t) => t.kind === 'local' && t.path && normPath(t.path).toLowerCase() === target);
+      if (doomed.length) {
+        const ids = new Set(doomed.map((t) => t.id));
+        const remaining = tabsRef.current.filter((t) => !ids.has(t.id));
+        const prevActiveId = activeIdRef.current;
+        const prevIndex = tabsRef.current.findIndex((t) => t.id === prevActiveId);
+        for (const t of doomed) {
+          cancelPendingTimers(t.id);
+          lastAutoFailRef.current.delete(t.id);
+          clearDraftFor(t.draftKey);
+          pendingIdsRef.current.delete(t.id);
+          if (t.pendingId) void pendingAssetDiscard(t.pendingId).catch(() => undefined);
+        }
+        setTabs(remaining);
+        if (prevActiveId && ids.has(prevActiveId)) {
+          const fallback = remaining[Math.min(Math.max(prevIndex, 0), remaining.length - 1)] ?? null;
+          setActiveId(fallback ? fallback.id : null);
+        }
+      }
+      if (folderWsRef.current?.path) {
+        await loadFolderWorkspace(folderWsRef.current.path, { silent: true }).catch(() => undefined);
+      }
+      showToast(
+        deleteAssets && assetName
+          ? `已将 ${entry.name} 与 ${assetName} 移入回收站`
+          : `已将 ${entry.name} 移入回收站`,
+      );
+    },
+    [askChoice, askConfirm, askError, cancelPendingTimers, clearDraftFor, loadFolderWorkspace, showToast],
+  );
 
   // -------------------------------------------------------------------------
   // Action refs (stable indirection for global listeners)
@@ -2777,6 +2961,119 @@ export default function App() {
     void handleOpenLinkRef.current(dest, kind, entry, fragment, title);
   }, []);
 
+  /** Save clipboard images for `tabId` and return the Markdown to insert. Pastes are serialized. */
+  const pasteImagesForTab = useCallback(
+    async (tabId: string, files: File[]): Promise<string | null> => {
+      const run = async (): Promise<string | null> => {
+        const tab = tabsRef.current.find((t) => t.id === tabId);
+        if (!tab) return null;
+        if (tab.readOnly) {
+          showToast(
+            tab.kind === 'mdz'
+              ? '只读归档：不能粘贴或添加图片'
+              : '只读文档：不能粘贴图片，请直接打开原文件',
+          );
+          return null;
+        }
+        const refs: { ref: string }[] = [];
+        let skipped = 0;
+
+        if (tab.kind === 'mdz') {
+          if (!tab.archiveId || !tab.workspace) {
+            askError('粘贴图片失败', new Error('归档会话已失效，请重新打开归档'));
+            return null;
+          }
+          const archiveId = tab.archiveId;
+          let ws = tab.workspace;
+          const target = mdzPasteTarget(tab.entry);
+          for (const file of files) {
+            const ext = imageExtFromMime(file.type);
+            if (!ext) {
+              skipped++;
+              continue;
+            }
+            try {
+              const b64 = await fileToBase64(file);
+              const unique = uniqueMdzPasteEntry(
+                ws.entries.map((e) => e.path),
+                target,
+                ext,
+                Date.now(),
+                ++pasteSeqRef.current,
+              );
+              const next = await mdzAddBinary(archiveId, unique.entry, b64);
+              ws = next;
+              applyWorkspace(archiveId, next);
+              refs.push({ ref: markdownAssetRef(target.assetsDirName, unique.fileName) });
+            } catch (e) {
+              askError('粘贴图片失败', e);
+              break;
+            }
+          }
+        } else if (tab.path) {
+          // Already-saved local document: write straight into its sibling `<doc>.assets/`.
+          for (const file of files) {
+            const ext = imageExtFromMime(file.type);
+            if (!ext) {
+              skipped++;
+              continue;
+            }
+            try {
+              const b64 = await fileToBase64(file);
+              const res = await localAssetWrite(tab.path, ext, b64);
+              refs.push({ ref: markdownAssetRef(res.assetsDirName, res.fileName) });
+            } catch (e) {
+              askError('粘贴图片失败', e);
+              break;
+            }
+          }
+        } else {
+          // Unsaved local document: keep images in pending-assets until the first save.
+          let pid = pendingIdsRef.current.get(tabId) ?? tab.pendingId;
+          let pdir = tab.pendingDir;
+          for (const file of files) {
+            const ext = imageExtFromMime(file.type);
+            if (!ext) {
+              skipped++;
+              continue;
+            }
+            try {
+              if (!pid) {
+                pid = newPendingId(Date.now(), ++pasteSeqRef.current);
+                pendingIdsRef.current.set(tabId, pid);
+              }
+              const b64 = await fileToBase64(file);
+              const info = await pendingAssetWrite(pid, ext, b64);
+              pdir = info.dir;
+              const currentPid = pid;
+              const currentDir = pdir;
+              setTabs((prev) =>
+                prev.map((t) =>
+                  t.id === tabId ? { ...t, pendingId: currentPid, pendingDir: currentDir } : t,
+                ),
+              );
+              refs.push({ ref: pendingAssetRef(currentPid, info.fileName) });
+            } catch (e) {
+              askError('粘贴图片失败', e);
+              break;
+            }
+          }
+          if (!refs.length && pid && !pdir) {
+            pendingIdsRef.current.delete(tabId);
+          }
+        }
+
+        if (skipped > 0) showToast(`已跳过 ${skipped} 张不支持的剪贴板图片格式`);
+        if (!refs.length) return null;
+        return imageMarkdown(refs);
+      };
+      const queued = pasteQueueRef.current.then(run);
+      pasteQueueRef.current = queued.catch(() => undefined);
+      return queued;
+    },
+    [applyWorkspace, askError, showToast],
+  );
+
   const editorCallbacks = useMemo(
     () => ({
       onChange: (text: string) => {
@@ -2818,8 +3115,13 @@ export default function App() {
         }
         return buildRenderContext(tab, remote);
       },
+      onPasteImages: (files: File[]) => {
+        const tabId = activeIdRef.current;
+        if (!tabId) return Promise.resolve(null);
+        return pasteImagesForTab(tabId, files);
+      },
     }),
-    [handleEditorLink],
+    [handleEditorLink, pasteImagesForTab],
   );
 
   const handlePreviewJump = useCallback((line: number) => {
@@ -3662,6 +3964,7 @@ export default function App() {
                   if (entry.kind === 'mdz') void openMdz(entry.path);
                   else void openPath(entry.path);
                 }}
+                onDeleteFile={(entry) => void handleDeleteWorkspaceFile(entry)}
                 onRefresh={() => void refreshFolderWorkspace()}
                 onOpenFolder={() => void handleOpenFolder()}
                 onCloseFolder={handleCloseFolder}

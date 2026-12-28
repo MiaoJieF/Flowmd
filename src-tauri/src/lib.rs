@@ -1,4 +1,5 @@
 pub mod error;
+mod asset_ops;
 mod draft_ops;
 mod export_ops;
 mod fs_ops;
@@ -50,6 +51,7 @@ pub fn run() {
             mdz_ops::mdz_rename_entry,
             mdz_ops::mdz_set_entry_point,
             mdz_ops::mdz_add_files,
+            mdz_ops::mdz_add_binary,
             mdz_ops::mdz_new_project,
             mdz_ops::mdz_pack_markdown,
             mdz_ops::startup_file,
@@ -58,6 +60,14 @@ pub fn run() {
             draft_ops::draft_list,
             draft_ops::draft_remove,
             draft_ops::draft_clear,
+            asset_ops::pending_asset_write,
+            asset_ops::pending_asset_dir,
+            asset_ops::pending_asset_commit,
+            asset_ops::pending_asset_discard,
+            asset_ops::pending_asset_gc,
+            asset_ops::local_asset_write,
+            asset_ops::fs_check_asset_cleanup,
+            asset_ops::fs_trash_path,
             export_ops::fs_read_base64,
             export_ops::pandoc_status,
             export_ops::pandoc_export,

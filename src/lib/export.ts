@@ -10,8 +10,9 @@
 import { fsReadBase64, mdzReadBase64, type Base64Asset, type MdzWorkspace } from './api';
 import { relativeFileHref } from './exportPath';
 import { renderMarkdown, type RenderContext } from './markdown';
+import { parsePendingAssetRef } from './imagePaste';
 import { buildMdzIndex, resolveMdzDest } from './mdzLinks';
-import { dirName, resolveLocalDest } from './paths';
+import { dirName, normPath, resolveLocalDest } from './paths';
 import { buildRenderContext } from './renderCtx';
 import { hydrateRichForExport } from './rich';
 import type { ExportAppearance } from './settings';
@@ -22,6 +23,8 @@ export interface ExportSource {
   path: string;
   entry: string;
   workspace?: MdzWorkspace | null;
+  /** Pending-assets directory for an unsaved local document that already contains pasted images. */
+  pendingDir?: string;
   text: string;
 }
 
@@ -130,25 +133,37 @@ async function inlineImages(
           failure = '图片路径无效';
         }
       } else if (source.kind === 'local') {
-        const r = resolveLocalDest(baseDir, dest);
-        if (r.kind === 'file') {
+        const pending = parsePendingAssetRef(dest);
+        if (pending && source.pendingDir) {
+          const pendingPath = `${normPath(source.pendingDir).replace(/\/$/, '')}/${pending.fileName}`;
           try {
-            asset = await fsReadBase64(r.path);
+            asset = await fsReadBase64(pendingPath);
           } catch {
-            failure = `无法读取图片 ${r.path}`;
+            failure = `无法读取临时图片 ${pendingPath}`;
           }
-        } else if (r.kind === 'external') {
-          if (loadRemoteImages && /^https?:\/\//i.test(r.url)) {
-            stats.remoteImages++;
-            img.setAttribute('referrerpolicy', 'no-referrer');
-            img.removeAttribute('loading');
-            return;
-          }
-          failure = '外部图片未内联';
-        } else if (r.kind === 'fragment') {
-          failure = '图片地址为空';
+        } else if (pending) {
+          failure = '临时图片目录不可用';
         } else {
-          failure = r.reason;
+          const r = resolveLocalDest(baseDir, dest);
+          if (r.kind === 'file') {
+            try {
+              asset = await fsReadBase64(r.path);
+            } catch {
+              failure = `无法读取图片 ${r.path}`;
+            }
+          } else if (r.kind === 'external') {
+            if (loadRemoteImages && /^https?:\/\//i.test(r.url)) {
+              stats.remoteImages++;
+              img.setAttribute('referrerpolicy', 'no-referrer');
+              img.removeAttribute('loading');
+              return;
+            }
+            failure = '外部图片未内联';
+          } else if (r.kind === 'fragment') {
+            failure = '图片地址为空';
+          } else {
+            failure = r.reason;
+          }
         }
       } else {
         failure = '无法解析图片来源';

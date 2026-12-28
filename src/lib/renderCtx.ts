@@ -6,14 +6,17 @@
  */
 import { localAssetUrl, mdzAssetUrl, type MdzWorkspace } from './api';
 import type { AssetResolution, RenderContext } from './markdown';
+import { parsePendingAssetRef } from './imagePaste';
 import { buildMdzIndex, resolveMdzDest } from './mdzLinks';
-import { dirName, resolveLocalDest } from './paths';
+import { dirName, normPath, resolveLocalDest } from './paths';
 
 export interface RenderTabLike {
   kind: 'local' | 'mdz';
   path: string;
   entry: string;
   workspace?: MdzWorkspace | null;
+  /** Absolute directory holding images pasted before this local document was saved. */
+  pendingDir?: string;
 }
 
 export function buildRenderContext(tab: RenderTabLike, loadRemoteImages: boolean): RenderContext {
@@ -64,6 +67,13 @@ export function buildRenderContext(tab: RenderTabLike, loadRemoteImages: boolean
 
   const baseDir = tab.path ? dirName(tab.path) : '';
   const resolveImage = (dest: string): AssetResolution => {
+    const pending = parsePendingAssetRef(dest);
+    if (pending) {
+      if (!tab.pendingDir) {
+        return { kind: 'broken', reason: '临时图片目录不可用，请重新粘贴图片' };
+      }
+      return { kind: 'ok', url: localAssetUrl(`${normPath(tab.pendingDir).replace(/\/$/, '')}/${pending.fileName}`) };
+    }
     const r = resolveLocalDest(baseDir, dest);
     switch (r.kind) {
       case 'external':

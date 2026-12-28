@@ -30,6 +30,8 @@ export interface EditorCallbacks {
   onScroll(): void;
   onOpenLink(anchor: HTMLAnchorElement): void;
   getRenderContext(): RenderContext;
+  /** Save pasted clipboard image(s) and return Markdown to insert (null = nothing inserted). */
+  onPasteImages(files: File[]): Promise<string | null>;
 }
 
 // Only one editor view exists at a time (one active tab), so a module-level registry is enough.
@@ -430,6 +432,32 @@ function handleEditorClick(event: MouseEvent, view: EditorView): void {
   }
 }
 
+function clipboardImageFiles(data: DataTransfer | null): File[] {
+  if (!data) return [];
+  const out: File[] = [];
+  const seen = new Set<string>();
+  const add = (f: File | null | undefined) => {
+    if (!f) return;
+    if (!f.type.toLowerCase().startsWith('image/')) return;
+    const key = `${f.name}:${f.size}:${f.type}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(f);
+  };
+  if (data.items) {
+    for (let i = 0; i < data.items.length; i++) {
+      const item = data.items[i];
+      if (item.kind === 'file' && item.type.toLowerCase().startsWith('image/')) {
+        add(item.getAsFile());
+      }
+    }
+  }
+  if (!out.length && data.files) {
+    for (let i = 0; i < data.files.length; i++) add(data.files[i]);
+  }
+  return out;
+}
+
 export function createEditor(parent: HTMLElement, opts: CreateEditorOptions): EditorView {
   activeCallbacks = opts.callbacks;
   focusModeOn = opts.focusMode;
@@ -469,6 +497,36 @@ export function createEditor(parent: HTMLElement, opts: CreateEditorOptions): Ed
         click(event, view) {
           handleEditorClick(event, view);
           return false;
+        },
+        paste(event, view) {
+          if (view.state.readOnly) return false;
+          const files = clipboardImageFiles(event.clipboardData);
+          if (!files.length) return false;
+          // Claim the paste synchronously so the browser never injects a file name/path
+          // as plain text while the image is being written to disk in the background.
+          event.preventDefault();
+          const sel = view.state.selection.main;
+          const from = sel.from;
+          const to = sel.to;
+          const cb = activeCallbacks;
+          void (async () => {
+            try {
+              const md = await cb?.onPasteImages(files);
+              if (!md || !view.dom.isConnected) return;
+              const len = view.state.doc.length;
+              const a = Math.min(from, len);
+              const b = Math.min(Math.max(to, a), len);
+              view.dispatch({
+                changes: { from: a, to: b, insert: md },
+                selection: { anchor: a + md.length },
+                scrollIntoView: true,
+              });
+              view.focus();
+            } catch {
+              /* the callback reports errors to the user; keep the editor usable */
+            }
+          })();
+          return true;
         },
       }),
     ],
