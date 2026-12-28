@@ -103,6 +103,28 @@ function enterContext(state: EditorState, pos: number): EnterContext {
 }
 
 /**
+ * Whether a pasted image should be inserted as a standalone Markdown block
+ * (top-level paragraph or blank line), rather than inline inside a heading or
+ * container (list, quote, table, code, math, front matter).
+ */
+export function allowsBlockImagePaste(state: EditorState, pos: number): boolean {
+  const doc = state.doc;
+  const clamped = Math.max(0, Math.min(pos, doc.length));
+  const line = doc.lineAt(clamped);
+  if (isInFrontMatter(doc, line.number) || isInMathBlock(doc, line.number)) return false;
+  if (/^\s*\|/.test(line.text)) return false;
+
+  const tree = treeAt(state, clamped);
+  let node: ReturnType<typeof tree.resolveInner> | null = tree.resolveInner(clamped, -1);
+  while (node) {
+    if (BLOCKED_ANCESTORS.has(node.name)) return false;
+    node = node.parent;
+  }
+  if (!line.text.trim()) return true;
+  return enterContext(state, clamped) === 'paragraph';
+}
+
+/**
  * Typora-style Enter: split a top-level paragraph/heading with a blank line so
  * the Markdown source remains standard. Containers (lists, quotes, code,
  * tables, math, front matter) return null so the existing keymap handles them.

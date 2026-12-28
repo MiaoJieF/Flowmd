@@ -1894,12 +1894,20 @@ body.is-resizing * {
 
 .editor-host .cm-scroller {
   overflow: auto;
+  min-width: 0;
   font-family: var(--editor-font);
   line-height: 1.78;
   padding-bottom: 42vh;
 }
 
 .editor-host .cm-content {
+  /* Keep the editor column at the viewport width: CodeMirror's default
+     flex-shrink:0 lets wide block widgets (images) expand .cm-content past
+     the scroller, which also destabilizes line wrapping when re-measured. */
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 26px max(24px, calc((100% - var(--content-width)) / 2)) 0;
   caret-color: var(--accent);
   user-select: text;
@@ -2026,6 +2034,8 @@ body.is-resizing * {
 
 /* live preview block widgets */
 .cm-lp-block {
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 2px 2px;
   cursor: text;
   font-family: var(--preview-font);

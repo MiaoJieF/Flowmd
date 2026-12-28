@@ -7,7 +7,7 @@
 ![React](https://img.shields.io/badge/React-19-61DAFB)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6)
 ![Rust](https://img.shields.io/badge/Rust-1.92-000000)
-![Version](https://img.shields.io/badge/version-0.1.2-7C3AED)
+![Version](https://img.shields.io/badge/version-0.1.3-7C3AED)
 
 ![Flowmd 实时预览界面](docs/screenshots/live-preview-light.png)
 
@@ -76,9 +76,9 @@
 
 在 GitHub 的 **Releases** 页面下载：
 
-- `Flowmd_0.1.2_x64-setup.exe`：NSIS 安装包，按当前用户安装到 `%LOCALAPPDATA%\Flowmd`，提供卸载器与 `.md` / `.mdz` 文件关联。
-- `Flowmd_0.1.2_x64_portable.zip`：便携版，解压后运行 `Flowmd.exe` 即可；数据（恢复草稿与 WebView2 用户数据）保存在解压目录的 `FlowmdData/`。
-- `latest.json` 与 `Flowmd_0.1.2_x64-setup.exe.sig`：自动更新清单与签名文件，需与安装包、便携版一起上传到 GitHub Release（更新源为 `releases/latest/download/latest.json`）。
+- `Flowmd_0.1.3_x64-setup.exe`：NSIS 安装包，按当前用户安装到 `%LOCALAPPDATA%\Flowmd`，提供卸载器与 `.md` / `.mdz` 文件关联。
+- `Flowmd_0.1.3_x64_portable.zip`：便携版，解压后运行 `Flowmd.exe` 即可；数据（恢复草稿与 WebView2 用户数据）保存在解压目录的 `FlowmdData/`。
+- `latest.json` 与 `Flowmd_0.1.3_x64-setup.exe.sig`：自动更新清单与签名文件，需与安装包、便携版一起上传到 GitHub Release（更新源为 `releases/latest/download/latest.json`）。
 
 > 当前安装包未使用 Windows 代码签名证书签名，首次运行可能出现 SmartScreen 提示；Win11 首次关联文件时可能需要在系统弹窗中确认「选取应用」。
 
@@ -95,7 +95,7 @@ pnpm tauri dev
 
 ```powershell
 pnpm tauri build
-.\scripts\package-portable.ps1 -Version "0.1.2"
+.\scripts\package-portable.ps1 -Version "0.1.3"
 ```
 
 前端类型检查与构建：
@@ -171,7 +171,7 @@ Flowmd/
 
 ## 已知限制
 
-- 当前版本为 `0.1.2`，仅提供 Windows（x64）构建。
+- 当前版本为 `0.1.3`，仅提供 Windows（x64）构建。
 - 安装包未做 Windows 代码签名，SmartScreen 可能提示未知发布者。
 - 自动更新默认未配置更新源（`endpoints: []`）；便携版不支持自更新，需要手动替换 zip。
 - Pandoc 不随应用捆绑，Word / LaTeX 导出需要本机已安装 Pandoc。

@@ -22,7 +22,13 @@ import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/sea
 import { tags as t } from '@lezer/highlight';
 import { attachImageFallbacks, buildTocHtml, collectHeadings, parseBlocks, renderTokens, type RenderContext } from './markdown';
 import { hydrateRichContent } from './rich';
-import { hardBreakEdit, paragraphBreakEdit, type TyporaEdit } from './typoraEnter';
+import { imagePasteEdit } from './imagePaste';
+import {
+  allowsBlockImagePaste,
+  hardBreakEdit,
+  paragraphBreakEdit,
+  type TyporaEdit,
+} from './typoraEnter';
 
 export interface EditorCallbacks {
   onChange(text: string): void;
@@ -30,8 +36,8 @@ export interface EditorCallbacks {
   onScroll(): void;
   onOpenLink(anchor: HTMLAnchorElement): void;
   getRenderContext(): RenderContext;
-  /** Save pasted clipboard image(s) and return Markdown to insert (null = nothing inserted). */
-  onPasteImages(files: File[]): Promise<string | null>;
+  /** Save pasted clipboard image(s) and return Markdown image tokens to insert (null = nothing inserted). */
+  onPasteImages(files: File[]): Promise<string[] | null>;
 }
 
 // Only one editor view exists at a time (one active tab), so a module-level registry is enough.
@@ -511,14 +517,22 @@ export function createEditor(parent: HTMLElement, opts: CreateEditorOptions): Ed
           const cb = activeCallbacks;
           void (async () => {
             try {
-              const md = await cb?.onPasteImages(files);
-              if (!md || !view.dom.isConnected) return;
+              const tokens = await cb?.onPasteImages(files);
+              if (!tokens || !tokens.length || !view.dom.isConnected) return;
               const len = view.state.doc.length;
               const a = Math.min(from, len);
               const b = Math.min(Math.max(to, a), len);
+              const docText = view.state.doc.toString();
+              const edit = imagePasteEdit(
+                docText,
+                a,
+                b,
+                tokens,
+                allowsBlockImagePaste(view.state, a),
+              );
               view.dispatch({
-                changes: { from: a, to: b, insert: md },
-                selection: { anchor: a + md.length },
+                changes: { from: edit.from, to: edit.to, insert: edit.insert },
+                selection: { anchor: edit.cursor },
                 scrollIntoView: true,
               });
               view.focus();

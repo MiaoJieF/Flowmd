@@ -177,6 +177,103 @@ export function newPendingId(now = Date.now(), seq = 0): string {
   return `p-${now.toString(36)}-${seq}-${rand}`;
 }
 
-export function imageMarkdown(refs: { ref: string; alt?: string }[]): string {
-  return refs.map((r) => `![${r.alt || 'image'}](${r.ref})`).join('\n');
+export function imageToken(ref: { ref: string; alt?: string }): string {
+  return `![${ref.alt || 'image'}](${ref.ref})`;
+}
+
+export function imageTokens(refs: { ref: string; alt?: string }[]): string[] {
+  return refs.map(imageToken);
+}
+
+export function imageMarkdown(
+  refs: { ref: string; alt?: string }[],
+  separator = '\n\n',
+): string {
+  return imageTokens(refs).join(separator);
+}
+
+export interface ImagePasteEdit {
+  from: number;
+  to: number;
+  insert: string;
+  /** Cursor position in the document after applying the replacement. */
+  cursor: number;
+}
+
+/**
+ * Compute a single CodeMirror transaction for pasting image Markdown tokens.
+ *
+ * In `asBlock` mode every image becomes its own paragraph. Top-level pastes get
+ * blank-line separators before/after and the cursor lands in the next paragraph
+ * (existing following text if present, otherwise a fresh empty paragraph).
+ * Non-block contexts (lists, quotes, tables, code, headings) keep the plain
+ * inline insertion at the cursor.
+ */
+export function imagePasteEdit(
+  doc: string,
+  fromRaw: number,
+  toRaw: number,
+  tokens: string[],
+  asBlock: boolean,
+): ImagePasteEdit {
+  const from = Math.max(0, Math.min(fromRaw, doc.length));
+  const to = Math.max(from, Math.min(toRaw, doc.length));
+
+  if (!asBlock || !tokens.length) {
+    const insert = tokens.join('\n');
+    return { from, to, insert, cursor: from + insert.length };
+  }
+
+  const block = tokens.join('\n\n');
+
+  // ---- prefix: make sure the image block starts after a blank line ----
+  const lineStartFrom = doc.lastIndexOf('\n', from - 1) + 1;
+  const beforeOnLine = doc.slice(lineStartFrom, from);
+  let prefix = '';
+  if (beforeOnLine.trim() !== '') {
+    // Mid-line paste: close the preceding paragraph, then a blank line.
+    prefix = '\n\n';
+  } else if (lineStartFrom > 0) {
+    const prevLineStart = doc.lastIndexOf('\n', lineStartFrom - 2) + 1;
+    const prevLineText = doc.slice(prevLineStart, Math.max(prevLineStart, lineStartFrom - 1));
+    // If the previous line is already blank, reuse that separator.
+    prefix = prevLineText.trim() === '' ? '' : '\n';
+  }
+
+  // ---- suffix + cursor: make sure the image block ends before a blank line ----
+  const lineEndToRaw = doc.indexOf('\n', to);
+  const lineEndTo = lineEndToRaw === -1 ? doc.length : lineEndToRaw;
+  const rightOnLine = doc.slice(to, Math.max(to, lineEndTo));
+  const hasRightText = rightOnLine.trim() !== '';
+  const after = doc.slice(to);
+
+  let suffix = '';
+  let skipExisting = 0;
+  if (hasRightText) {
+    // Split the paragraph: image block, blank line, then remaining text.
+    suffix = '\n\n';
+  } else {
+    const leadMatch = /^(?:[ \t]*\n)+/.exec(after);
+    const leadBlank = leadMatch ? leadMatch[0] : '';
+    const breaks = (leadBlank.match(/\n/g) || []).length;
+    if (breaks >= 2) {
+      // Existing blank-line separator(s) already follow the paste point.
+      suffix = '';
+      skipExisting = leadBlank.length;
+    } else if (breaks === 1) {
+      // One line break remains after the image; add a second for a blank line,
+      // then move the cursor past the original break into the next paragraph.
+      suffix = '\n';
+      skipExisting = leadBlank.length;
+    } else {
+      // End of document: image + blank line + fresh paragraph for the cursor.
+      suffix = '\n\n';
+      skipExisting = 0;
+    }
+  }
+
+  const insert = prefix + block + suffix;
+  const base = from + insert.length;
+  const cursor = hasRightText ? base : base + skipExisting;
+  return { from, to, insert, cursor };
 }

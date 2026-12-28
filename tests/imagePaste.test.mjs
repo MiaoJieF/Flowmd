@@ -9,6 +9,8 @@ import {
   encodeMarkdownSegment,
   imageExtFromMime,
   imageMarkdown,
+  imagePasteEdit,
+  imageTokens,
   markdownAssetRef,
   mdzPasteEntry,
   mdzPasteTarget,
@@ -173,6 +175,134 @@ test('newPendingId produces safe unique-looking ids; imageMarkdown formats refs'
       { ref: './a.assets/x.png' },
       { ref: './a.assets/y.png', alt: '图 2' },
     ]),
-    '![image](./a.assets/x.png)\n![图 2](./a.assets/y.png)',
+    '![image](./a.assets/x.png)\n\n![图 2](./a.assets/y.png)',
   );
+  assert.equal(
+    imageMarkdown(
+      [{ ref: './a.assets/x.png' }, { ref: './a.assets/y.png' }],
+      '\n',
+    ),
+    '![image](./a.assets/x.png)\n![image](./a.assets/y.png)',
+  );
+  assert.deepEqual(
+    imageTokens([{ ref: './a.assets/x.png' }, { ref: './a.assets/y.png', alt: '图 2' }]),
+    ['![image](./a.assets/x.png)', '![图 2](./a.assets/y.png)'],
+  );
+});
+
+function applyEdit(doc, edit) {
+  return doc.slice(0, edit.from) + edit.insert + doc.slice(edit.to);
+}
+
+const IMG_A = ['![image](a.png)'];
+const IMG_B = ['![image](b.png)'];
+
+function assertBlockPaste(doc, from, to, tokens, expectedDoc, cursorOffset) {
+  const edit = imagePasteEdit(doc, from, to, tokens, true);
+  const out = applyEdit(doc, edit);
+  assert.equal(out, expectedDoc);
+  assert.equal(edit.cursor, expectedDoc.length - cursorOffset);
+  return edit;
+}
+
+test('imagePasteEdit: empty document gets image block, blank line and cursor paragraph', () => {
+  const edit = imagePasteEdit('', 0, 0, IMG_A, true);
+  assert.equal(edit.from, 0);
+  assert.equal(edit.to, 0);
+  assert.equal(applyEdit('', edit), '![image](a.png)\n\n');
+  assert.equal(edit.cursor, '![image](a.png)\n\n'.length);
+});
+
+test('imagePasteEdit: end of paragraph appends block and fresh cursor paragraph', () => {
+  assertBlockPaste(
+    'hello',
+    5,
+    5,
+    IMG_A,
+    'hello\n\n![image](a.png)\n\n',
+    0,
+  );
+});
+
+test('imagePasteEdit: mid-paragraph split leaves image block and cursor before trailing text', () => {
+  assertBlockPaste(
+    'beforeafter',
+    6,
+    6,
+    IMG_A,
+    'before\n\n![image](a.png)\n\nafter',
+    5, // "after".length
+  );
+  assert.equal(
+    imagePasteEdit('beforeafter', 6, 6, IMG_A, true).cursor,
+    'before\n\n![image](a.png)\n\n'.length,
+  );
+});
+
+test('imagePasteEdit: start of paragraph puts image above and cursor at existing text', () => {
+  const edit = imagePasteEdit('world', 0, 0, IMG_A, true);
+  assert.equal(applyEdit('world', edit), '![image](a.png)\n\nworld');
+  assert.equal(edit.cursor, '![image](a.png)\n\n'.length);
+});
+
+test('imagePasteEdit: blank line between paragraphs reuses separators and lands on next paragraph', () => {
+  const doc = 'a\n\nb';
+  const edit = imagePasteEdit(doc, 2, 2, IMG_A, true);
+  assert.equal(applyEdit(doc, edit), 'a\n\n![image](a.png)\n\nb');
+  assert.equal(edit.cursor, 'a\n\n![image](a.png)\n\n'.length);
+});
+
+test('imagePasteEdit: end of line before existing blank line reuses separator', () => {
+  const doc = 'hello\n\nworld';
+  const edit = imagePasteEdit(doc, 5, 5, IMG_A, true);
+  assert.equal(applyEdit(doc, edit), 'hello\n\n![image](a.png)\n\nworld');
+  assert.equal(edit.cursor, 'hello\n\n![image](a.png)\n\n'.length);
+});
+
+test('imagePasteEdit: end of line before next paragraph creates one separator', () => {
+  const doc = 'a\nb';
+  const edit = imagePasteEdit(doc, 1, 1, IMG_A, true);
+  assert.equal(applyEdit(doc, edit), 'a\n\n![image](a.png)\n\nb');
+  assert.equal(edit.cursor, 'a\n\n![image](a.png)\n\n'.length);
+});
+
+test('imagePasteEdit: doc ending in newline still leaves a blank lines then cursor paragraph', () => {
+  const doc = 'hello\n';
+  const edit = imagePasteEdit(doc, 6, 6, IMG_A, true);
+  assert.equal(applyEdit(doc, edit), 'hello\n\n![image](a.png)\n\n');
+  assert.equal(edit.cursor, 'hello\n\n![image](a.png)\n\n'.length);
+
+  const atLineEnd = imagePasteEdit(doc, 5, 5, IMG_A, true);
+  assert.equal(applyEdit(doc, atLineEnd), 'hello\n\n![image](a.png)\n\n');
+  assert.equal(atLineEnd.cursor, 'hello\n\n![image](a.png)\n\n'.length);
+});
+
+test('imagePasteEdit: multiple images each get their own paragraph', () => {
+  const edit = imagePasteEdit('', 0, 0, IMG_A.concat(IMG_B), true);
+  assert.equal(
+    applyEdit('', edit),
+    '![image](a.png)\n\n![image](b.png)\n\n',
+  );
+  assert.equal(edit.cursor, applyEdit('', edit).length);
+});
+
+test('imagePasteEdit: replaces selection and lands before remaining text', () => {
+  const doc = 'keepremovetail';
+  const edit = imagePasteEdit(doc, 4, 10, IMG_A, true);
+  assert.equal(applyEdit(doc, edit), 'keep\n\n![image](a.png)\n\ntail');
+  assert.equal(edit.cursor, 'keep\n\n![image](a.png)\n\n'.length);
+});
+
+test('imagePasteEdit: preserves extra existing blank lines after paste point', () => {
+  const doc = 'a\n\n\nb';
+  const edit = imagePasteEdit(doc, 1, 1, IMG_A, true);
+  assert.equal(applyEdit(doc, edit), 'a\n\n![image](a.png)\n\n\nb');
+  assert.equal(edit.cursor, 'a\n\n![image](a.png)\n\n\n'.length);
+});
+
+test('imagePasteEdit: non-block contexts keep inline insertion and cursor at end', () => {
+  const edit = imagePasteEdit('- item', 6, 6, IMG_A.concat(IMG_B), false);
+  assert.equal(edit.insert, '![image](a.png)\n![image](b.png)');
+  assert.equal(applyEdit('- item', edit), '- item![image](a.png)\n![image](b.png)');
+  assert.equal(edit.cursor, 6 + edit.insert.length);
 });

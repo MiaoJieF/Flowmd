@@ -80,7 +80,7 @@ import { buildExportHtml, buildPrintFragment, type ExportSource } from './lib/ex
 import { suggestHtmlFileName } from './lib/exportPath';
 import {
   imageExtFromMime,
-  imageMarkdown,
+  imageTokens,
   markdownAssetRef,
   mdzPasteTarget,
   newPendingId,
@@ -2961,10 +2961,10 @@ export default function App() {
     void handleOpenLinkRef.current(dest, kind, entry, fragment, title);
   }, []);
 
-  /** Save clipboard images for `tabId` and return the Markdown to insert. Pastes are serialized. */
+  /** Save clipboard images for `tabId` and return Markdown image tokens to insert. Pastes are serialized. */
   const pasteImagesForTab = useCallback(
-    async (tabId: string, files: File[]): Promise<string | null> => {
-      const run = async (): Promise<string | null> => {
+    async (tabId: string, files: File[]): Promise<string[] | null> => {
+      const run = async (): Promise<string[] | null> => {
         const tab = tabsRef.current.find((t) => t.id === tabId);
         if (!tab) return null;
         if (tab.readOnly) {
@@ -3065,7 +3065,7 @@ export default function App() {
 
         if (skipped > 0) showToast(`已跳过 ${skipped} 张不支持的剪贴板图片格式`);
         if (!refs.length) return null;
-        return imageMarkdown(refs);
+        return imageTokens(refs);
       };
       const queued = pasteQueueRef.current.then(run);
       pasteQueueRef.current = queued.catch(() => undefined);
